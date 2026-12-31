@@ -67,6 +67,8 @@ agentdot import bundle.zip --apply
 
 agentdot sync --only code-review --agent codex cursor
 
+agentdot mcp             # MCP servers per agent + drift
+
 ## Current limits (v0.1)
 
 - MCP configs are backed up and secret-checked; translating them between agents (JSON ↔ TOML) is on the roadmap below.

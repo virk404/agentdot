@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.0] — 2026-12-31
+### Added
+- `agentdot mcp` — MCP servers per agent with drift warnings (which agent is missing which server).
+
 ## [0.5.0] — 2026-12-31
 ### Added
 - Selective sync: `agentdot sync --only <skill>` and `--agent <name>` filters.

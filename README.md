@@ -62,7 +62,6 @@ Skill repos get hundreds of thousands of stars, but keeping them in sync across 
 
 ## Current limits (v0.1)
 
-- `sync` copies `SKILL.md` files between agents that use a skills folder. Other files inside a skill folder are backed up, but not synced yet.
 - MCP configs are backed up and secret-checked; translating them between agents (JSON ↔ TOML) is on the roadmap below.
 
 ## Roadmap

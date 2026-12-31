@@ -1,0 +1,9 @@
+# Changelog
+
+## [0.2.0] — 2026-12-31
+### Added
+- Whole skill-folder sync: scripts, references and assets inside a skill now sync too, not just `SKILL.md`.
+
+## [0.1.0] — 2026-12-31
+### Added
+- `scan`, `backup`, `sync` (dry-run diff, backup before apply), `rollback`, `status` across 7 coding agents. Secrets flagged and skipped in backups by default.

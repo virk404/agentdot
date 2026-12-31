@@ -281,6 +281,39 @@ def cmd_doctor(args) -> int:
     return 0
 
 
+def cmd_export(args) -> int:
+    import zipfile
+    dest = snapshot("export", include_secrets=False)
+    out = Path(args.output or "agentdot-export.zip")
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in dest.rglob("*"):
+            if f.is_file(): z.write(f, f.relative_to(dest))
+    print(f"Exported setup (secrets excluded) → {out}")
+    print("On the new machine: agentdot import " + str(out))
+    return 0
+
+
+def cmd_import(args) -> int:
+    import zipfile, tempfile
+    src = Path(args.bundle)
+    if not src.exists():
+        print(f"No such bundle: {src}"); return 1
+    with tempfile.TemporaryDirectory() as td:
+        with zipfile.ZipFile(src) as z: z.extractall(td)
+        manifest = json.loads((Path(td) / "manifest.json").read_text())
+        plan = [e for e in manifest["files"] if e["copied"]]
+        print(f"Import plan ({len(plan)} files):")
+        for e in plan: print(f"  {e['path']}")
+        if not args.apply:
+            print("\nDry run. Re-run with --apply (a backup is taken first)."); return 0
+        snapshot("pre-import")
+        for e in plan:
+            dst = home() / e["path"]; dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(Path(td) / e["path"], dst)
+        print(f"Imported {len(plan)} files. Undo with `agentdot rollback --apply`.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="agentdot",
@@ -303,6 +336,10 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(fn=cmd_status)
     p = sub.add_parser("doctor", help="health check: broken skills, bad JSON, secrets, drift")
     p.set_defaults(fn=cmd_doctor)
+    p = sub.add_parser("export", help="zip your setup (secrets excluded) for a new machine")
+    p.add_argument("-o", "--output"); p.set_defaults(fn=cmd_export)
+    p = sub.add_parser("import", help="restore an exported bundle (dry run by default)")
+    p.add_argument("bundle"); p.add_argument("--apply", action="store_true"); p.set_defaults(fn=cmd_import)
     args = parser.parse_args(argv)
     return args.fn(args)
 

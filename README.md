@@ -65,6 +65,8 @@ agentdot doctor          # health check: broken skills, secrets, drift
 agentdot export          # zip setup for a new machine (no secrets)
 agentdot import bundle.zip --apply
 
+agentdot sync --only code-review --agent codex cursor
+
 ## Current limits (v0.1)
 
 - MCP configs are backed up and secret-checked; translating them between agents (JSON ↔ TOML) is on the roadmap below.

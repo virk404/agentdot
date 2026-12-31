@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.0] — 2026-12-31
+### Added
+- Selective sync: `agentdot sync --only <skill>` and `--agent <name>` filters.
+
 ## [0.4.0] — 2026-12-31
 ### Added
 - `agentdot export` / `agentdot import` — move your whole agent setup to a new machine as one zip, secrets excluded, dry-run + backup on import.

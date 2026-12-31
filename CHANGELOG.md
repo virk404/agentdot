@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.0] — 2026-12-31
+### Added
+- `agentdot export` / `agentdot import` — move your whole agent setup to a new machine as one zip, secrets excluded, dry-run + backup on import.
+
 ## [0.3.0] — 2026-12-31
 ### Added
 - `agentdot doctor` — invalid JSON, possible secrets, unnamed skills, and cross-agent skill drift in one check.

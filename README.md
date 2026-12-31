@@ -62,6 +62,9 @@ Skill repos get hundreds of thousands of stars, but keeping them in sync across 
 
 agentdot doctor          # health check: broken skills, secrets, drift
 
+agentdot export          # zip setup for a new machine (no secrets)
+agentdot import bundle.zip --apply
+
 ## Current limits (v0.1)
 
 - MCP configs are backed up and secret-checked; translating them between agents (JSON ↔ TOML) is on the roadmap below.

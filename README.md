@@ -1,6 +1,6 @@
 # agentdot
 
-**1 command backs up and syncs your skills, MCP servers and settings across 7 coding agents — with diff preview and 3-second rollback.**
+**1 command backs up your skills, MCP configs and settings across 7 coding agents, syncs your skills between them — with diff preview and 3-second rollback.**
 
 ![agentdot demo — scan, sync with diff, apply, rollback](docs/demo.gif)
 
@@ -16,9 +16,9 @@ agentdot is the missing layer:
 ## Install
 
 ```bash
-pipx install agentdot
+pipx install git+https://github.com/virk404/agentdot
 # or, no install:
-uvx agentdot scan
+uvx --from git+https://github.com/virk404/agentdot agentdot scan
 ```
 
 Zero dependencies. Python 3.9+. Works on macOS, Linux and Windows.
@@ -59,6 +59,11 @@ agentdot status
 ## Why
 
 Skill repos get hundreds of thousands of stars, but keeping them in sync across agents is still manual copy-paste. agentdot treats your agent setup like dotfiles deserve: versioned, diffed, and undoable.
+
+## Current limits (v0.1)
+
+- `sync` copies `SKILL.md` files between agents that use a skills folder. Other files inside a skill folder are backed up, but not synced yet.
+- MCP configs are backed up and secret-checked; translating them between agents (JSON ↔ TOML) is on the roadmap below.
 
 ## Roadmap
 

@@ -255,6 +255,32 @@ def cmd_status(args) -> int:
     return 0
 
 
+def cmd_doctor(args) -> int:
+    """Health check: broken skills, bad JSON, secrets, drift between agents."""
+    found = discover()
+    problems = 0
+    for agent, files in sorted(found.items()):
+        for f in files:
+            if f.suffix == ".json":
+                try: json.loads(f.read_text(errors="ignore"))
+                except Exception: print(f"✗ {agent}: invalid JSON — {rel_to_home(f)}"); problems += 1
+            if has_secret(f):
+                print(f"⚠ {agent}: possible secret in {rel_to_home(f)} (skipped in backups)"); problems += 1
+            if f.name == "SKILL.md":
+                text = f.read_text(errors="ignore")
+                if "name:" not in text[:500] and not text.startswith("#"):
+                    print(f"⚠ {agent}: skill '{f.parent.name}' has no name/title — agents may not load it"); problems += 1
+    skills = shared_skills(found, home())
+    for name, by_agent in sorted(skills.items()):
+        hashes = {file_hash(p) for p in by_agent.values()}
+        if len(hashes) > 1:
+            print(f"⚠ skill '{name}' differs across {', '.join(sorted(by_agent))} — run `agentdot sync`"); problems += 1
+    if not found:
+        print("No agent configs found."); return 1
+    print(f"\nDoctor: {problems} issue(s) across {len(found)} agents." if problems else f"Doctor: all healthy across {len(found)} agents. ✓")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="agentdot",
@@ -275,6 +301,8 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(fn=cmd_rollback)
     p = sub.add_parser("status", help="agents, files and latest backup")
     p.set_defaults(fn=cmd_status)
+    p = sub.add_parser("doctor", help="health check: broken skills, bad JSON, secrets, drift")
+    p.set_defaults(fn=cmd_doctor)
     args = parser.parse_args(argv)
     return args.fn(args)
 

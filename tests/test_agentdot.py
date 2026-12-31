@@ -38,3 +38,18 @@ def test_snapshot_skips_secrets(tmp_path):
     assert by_path[".claude/settings.json"]["copied"] is True
     assert (dest / ".claude" / "settings.json").exists()
     assert not (dest / ".codex" / "config.toml").exists()
+
+
+def test_sync_copies_whole_skill_folder(tmp_path, monkeypatch):
+    home = make_home(tmp_path)
+    (home / ".claude" / "skills" / "demo" / "scripts").mkdir()
+    (home / ".claude" / "skills" / "demo" / "scripts" / "run.py").write_text("print(1)\n")
+    import os, time
+    newer = time.time() + 10
+    os.utime(home / ".claude" / "skills" / "demo" / "SKILL.md", (newer, newer))
+    monkeypatch.setattr(cli, "home", lambda: home)
+    monkeypatch.setattr(cli, "store_dir", lambda: tmp_path / "store")
+    class A: apply = True
+    assert cli.cmd_sync(A()) == 0
+    assert (home / ".codex" / "skills" / "demo" / "scripts" / "run.py").exists()
+    assert (home / ".codex" / "skills" / "demo" / "SKILL.md").read_text() == "# demo v2\n"

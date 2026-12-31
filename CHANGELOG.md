@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.0] — 2026-12-31
+### Added
+- `agentdot doctor` — invalid JSON, possible secrets, unnamed skills, and cross-agent skill drift in one check.
+
 ## [0.2.0] — 2026-12-31
 ### Added
 - Whole skill-folder sync: scripts, references and assets inside a skill now sync too, not just `SKILL.md`.

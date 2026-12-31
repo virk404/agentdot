@@ -60,6 +60,8 @@ agentdot status
 
 Skill repos get hundreds of thousands of stars, but keeping them in sync across agents is still manual copy-paste. agentdot treats your agent setup like dotfiles deserve: versioned, diffed, and undoable.
 
+agentdot doctor          # health check: broken skills, secrets, drift
+
 ## Current limits (v0.1)
 
 - MCP configs are backed up and secret-checked; translating them between agents (JSON ↔ TOML) is on the roadmap below.

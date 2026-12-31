@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentdot"
+version = "0.1.0"
+description = "Backup, sync and rollback your AI agent configs across 7 coding agents — with diff preview and 3-second undo."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+keywords = ["ai-agents", "claude-code", "codex", "cursor", "mcp", "skills", "sync", "backup"]
+dependencies = []
+
+[project.scripts]
+agentdot = "agentdot.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["agentdot*"]

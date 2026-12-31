@@ -214,17 +214,20 @@ def cmd_sync(args) -> int:
             rels = [r for r in AGENTS[agent] if r.endswith("skills")]
             if not rels:
                 continue
-            dst = base / rels[0] / name / "SKILL.md"
-            if dst.exists() and file_hash(dst) == file_hash(src):
-                continue
-            plan.append((src, dst, f"skill '{name}': {src_agent} → {agent}"))
+            # sync the whole skill folder, not just SKILL.md
+            for src_file in iter_files(src.parent):
+                dst = base / rels[0] / name / src_file.relative_to(src.parent)
+                if dst.exists() and file_hash(dst) == file_hash(src_file):
+                    continue
+                plan.append((src_file, dst,
+                             f"skill '{name}/{src_file.relative_to(src.parent)}': {src_agent} → {agent}"))
     if not plan:
         print(f"{len(agents)} agents already in sync. Nothing to do. ✓")
         return 0
     print(f"Sync plan ({len(plan)} change(s)):")
     for src, dst, label in plan:
         print(f"  {label}")
-        if dst.exists():
+        if dst.exists() and dst.suffix in {".md", ".txt", ".json", ".toml", ".py", ".sh"}:
             diff = difflib.unified_diff(
                 dst.read_text(errors="ignore").splitlines(),
                 src.read_text(errors="ignore").splitlines(),

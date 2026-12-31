@@ -13,7 +13,7 @@ def make_home(tmp: Path) -> Path:
     (tmp / ".claude" / "settings.json").write_text('{"model": "x"}')
     (tmp / ".codex" / "skills" / "demo").mkdir(parents=True)
     (tmp / ".codex" / "skills" / "demo" / "SKILL.md").write_text("# demo v1\n")
-    (tmp / ".codex" / "config.toml").write_text('api_key = "sk-1234567890abcdefghij"\n')
+    (tmp / ".codex" / "config.toml").write_text('api_key = "sk-FAKEFAKEFAKEFAKE1234"\n')
     return tmp
 
 

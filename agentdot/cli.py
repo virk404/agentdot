@@ -198,6 +198,10 @@ def shared_skills(found: dict[str, list[Path]], base: Path) -> dict[str, dict[st
 def cmd_sync(args) -> int:
     base = home()
     found = discover(base)
+    only = getattr(args, 'only', None)
+    agents_filter = getattr(args, 'agent', None)
+    if agents_filter:
+        found = {a: f for a, f in found.items() if a in agents_filter}
     if len(found) < 2:
         print("Need at least 2 agents with configs to sync. Run `agentdot scan`.")
         return 1
@@ -205,6 +209,8 @@ def cmd_sync(args) -> int:
     agents = sorted(found)
     plan: list[tuple[Path, Path, str]] = []  # src, dst, label
     for name, by_agent in sorted(skills.items()):
+        if only and name not in only:
+            continue
         # canonical copy = most recently modified
         src_agent, src = max(by_agent.items(), key=lambda kv: kv[1].stat().st_mtime)
         for agent in agents:
@@ -272,6 +278,8 @@ def cmd_doctor(args) -> int:
                     print(f"⚠ {agent}: skill '{f.parent.name}' has no name/title — agents may not load it"); problems += 1
     skills = shared_skills(found, home())
     for name, by_agent in sorted(skills.items()):
+        if only and name not in only:
+            continue
         hashes = {file_hash(p) for p in by_agent.values()}
         if len(hashes) > 1:
             print(f"⚠ skill '{name}' differs across {', '.join(sorted(by_agent))} — run `agentdot sync`"); problems += 1
@@ -328,6 +336,8 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(fn=cmd_backup)
     p = sub.add_parser("sync", help="sync skills across agents (dry run by default)")
     p.add_argument("--apply", action="store_true", help="actually write changes (backup first)")
+    p.add_argument("--only", nargs="+", metavar="SKILL", help="sync only these skills")
+    p.add_argument("--agent", nargs="+", metavar="AGENT", help="sync only these agents")
     p.set_defaults(fn=cmd_sync)
     p = sub.add_parser("rollback", help="restore the latest backup (dry run by default)")
     p.add_argument("--apply", action="store_true", help="actually restore files")

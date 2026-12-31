@@ -1,0 +1,280 @@
+"""agentdot CLI.
+
+One command backs up and syncs your skills, MCP servers, hooks and
+permissions across coding agents — with diff preview and rollback.
+
+Safety rules baked in:
+- `sync` is a dry run unless you pass --apply.
+- Every apply first writes a timestamped backup.
+- Files that look like they contain secrets are flagged, never copied
+  into a shared store without an explicit --include-secrets.
+"""
+from __future__ import annotations
+
+import argparse
+import difflib
+import hashlib
+import json
+import re
+import shutil
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+# agent name -> config locations relative to home (files or dirs)
+AGENTS: dict[str, list[str]] = {
+    "claude-code": [".claude/settings.json", ".claude/CLAUDE.md", ".claude/skills", ".claude/commands", ".claude/agents", ".claude/hooks"],
+    "codex": [".codex/config.toml", ".codex/AGENTS.md", ".codex/skills", ".codex/prompts"],
+    "cursor": [".cursor/mcp.json", ".cursor/rules", ".cursor/commands"],
+    "gemini": [".gemini/settings.json", ".gemini/GEMINI.md", ".gemini/commands"],
+    "opencode": [".config/opencode/opencode.json", ".config/opencode/AGENTS.md", ".config/opencode/command", ".config/opencode/agent"],
+    "windsurf": [".codeium/windsurf/mcp_config.json", ".windsurf/rules"],
+    "copilot": [".config/github-copilot", ".copilot"],
+}
+
+SECRET_RE = re.compile(
+    r"(sk-[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|"
+    r"xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----)"
+)
+SKIP_DIRS = {"node_modules", ".git", "__pycache__", "cache", "logs", "sessions", "history"}
+MAX_FILE_BYTES = 2_000_000
+
+
+def home() -> Path:
+    return Path.home()
+
+
+def store_dir() -> Path:
+    return home() / ".agentdot"
+
+
+def iter_files(root: Path):
+    if root.is_file():
+        yield root
+        return
+    if not root.is_dir():
+        return
+    for path in sorted(root.rglob("*")):
+        if any(part in SKIP_DIRS for part in path.parts):
+            continue
+        if path.is_file() and path.stat().st_size <= MAX_FILE_BYTES:
+            yield path
+
+
+def discover(base: Path | None = None) -> dict[str, list[Path]]:
+    base = base or home()
+    found: dict[str, list[Path]] = {}
+    for agent, rels in AGENTS.items():
+        files: list[Path] = []
+        for rel in rels:
+            files.extend(iter_files(base / rel))
+        if files:
+            found[agent] = files
+    return found
+
+
+def file_hash(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:12]
+
+
+def has_secret(path: Path) -> bool:
+    try:
+        return bool(SECRET_RE.search(path.read_text(errors="ignore")))
+    except OSError:
+        return False
+
+
+def rel_to_home(path: Path, base: Path | None = None) -> str:
+    base = base or home()
+    try:
+        return str(path.relative_to(base))
+    except ValueError:
+        return str(path)
+
+
+def cmd_scan(args) -> int:
+    found = discover()
+    if not found:
+        print("No agent configs found. Looked for: " + ", ".join(AGENTS))
+        return 1
+    total = 0
+    for agent, files in found.items():
+        secrets = sum(1 for f in files if has_secret(f))
+        total += len(files)
+        warn = f"  ⚠ {secrets} file(s) look like they contain secrets" if secrets else ""
+        print(f"{agent:<12} {len(files):>3} files{warn}")
+        if args.verbose:
+            for f in files:
+                print(f"             {rel_to_home(f)}  #{file_hash(f)}")
+    print(f"\n{len(found)} agents, {total} config files. Run `agentdot backup` to snapshot them.")
+    return 0
+
+
+def snapshot(label: str, base: Path | None = None, dest_root: Path | None = None,
+             include_secrets: bool = False) -> Path:
+    base = base or home()
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    dest = (dest_root or store_dir() / "backups") / f"{stamp}-{label}"
+    manifest = {"created": stamp, "label": label, "files": []}
+    for agent, files in discover(base).items():
+        for f in files:
+            secret = has_secret(f)
+            entry = {"agent": agent, "path": rel_to_home(f, base),
+                     "hash": file_hash(f), "secret": secret, "copied": False}
+            if secret and not include_secrets:
+                manifest["files"].append(entry)
+                continue
+            target = dest / rel_to_home(f, base)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(f, target)
+            entry["copied"] = True
+            manifest["files"].append(entry)
+    dest.mkdir(parents=True, exist_ok=True)
+    (dest / "manifest.json").write_text(json.dumps(manifest, indent=2))
+    return dest
+
+
+def cmd_backup(args) -> int:
+    dest = snapshot("manual", include_secrets=args.include_secrets)
+    manifest = json.loads((dest / "manifest.json").read_text())
+    copied = sum(1 for f in manifest["files"] if f["copied"])
+    skipped = len(manifest["files"]) - copied
+    print(f"Backed up {copied} files → {dest}")
+    if skipped:
+        print(f"Skipped {skipped} file(s) that look like secrets (use --include-secrets to force).")
+    print("Undo anytime with `agentdot rollback`.")
+    return 0
+
+
+def latest_backup(dest_root: Path | None = None) -> Path | None:
+    root = dest_root or store_dir() / "backups"
+    if not root.is_dir():
+        return None
+    backups = sorted(p for p in root.iterdir() if (p / "manifest.json").exists())
+    return backups[-1] if backups else None
+
+
+def cmd_rollback(args) -> int:
+    backup = latest_backup()
+    if not backup:
+        print("No backups yet. Run `agentdot backup` first.")
+        return 1
+    manifest = json.loads((backup / "manifest.json").read_text())
+    changed = []
+    for entry in manifest["files"]:
+        if not entry["copied"]:
+            continue
+        src = backup / entry["path"]
+        dst = home() / entry["path"]
+        if not dst.exists() or file_hash(dst) != entry["hash"]:
+            changed.append((src, dst, entry["path"]))
+    if not changed:
+        print(f"Already matches backup {backup.name}. Nothing to roll back.")
+        return 0
+    print(f"Rollback from {backup.name} would restore {len(changed)} file(s):")
+    for _, _, rel in changed:
+        print(f"  {rel}")
+    if not args.apply:
+        print("\nDry run. Re-run with --apply to restore.")
+        return 0
+    snapshot("pre-rollback")
+    for src, dst, _ in changed:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+    print(f"Restored {len(changed)} file(s). Pre-rollback state was backed up first.")
+    return 0
+
+
+def shared_skills(found: dict[str, list[Path]], base: Path) -> dict[str, dict[str, Path]]:
+    """Map skill name -> {agent: SKILL.md path} for skills dirs."""
+    skills: dict[str, dict[str, Path]] = {}
+    for agent, files in found.items():
+        for f in files:
+            if f.name == "SKILL.md":
+                skills.setdefault(f.parent.name, {})[agent] = f
+    return skills
+
+
+def cmd_sync(args) -> int:
+    base = home()
+    found = discover(base)
+    if len(found) < 2:
+        print("Need at least 2 agents with configs to sync. Run `agentdot scan`.")
+        return 1
+    skills = shared_skills(found, base)
+    agents = sorted(found)
+    plan: list[tuple[Path, Path, str]] = []  # src, dst, label
+    for name, by_agent in sorted(skills.items()):
+        # canonical copy = most recently modified
+        src_agent, src = max(by_agent.items(), key=lambda kv: kv[1].stat().st_mtime)
+        for agent in agents:
+            if agent == src_agent:
+                continue
+            # only sync into agents that have a skills dir convention
+            rels = [r for r in AGENTS[agent] if r.endswith("skills")]
+            if not rels:
+                continue
+            dst = base / rels[0] / name / "SKILL.md"
+            if dst.exists() and file_hash(dst) == file_hash(src):
+                continue
+            plan.append((src, dst, f"skill '{name}': {src_agent} → {agent}"))
+    if not plan:
+        print(f"{len(agents)} agents already in sync. Nothing to do. ✓")
+        return 0
+    print(f"Sync plan ({len(plan)} change(s)):")
+    for src, dst, label in plan:
+        print(f"  {label}")
+        if dst.exists():
+            diff = difflib.unified_diff(
+                dst.read_text(errors="ignore").splitlines(),
+                src.read_text(errors="ignore").splitlines(),
+                fromfile=rel_to_home(dst), tofile=rel_to_home(src), lineterm="", n=1)
+            for line in list(diff)[:12]:
+                print(f"    {line}")
+    if not args.apply:
+        print("\nDry run — nothing changed. Re-run with --apply to sync (a backup is taken first).")
+        return 0
+    backup = snapshot("pre-sync")
+    for src, dst, _ in plan:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+    print(f"\nSynced {len(plan)} file(s). Backup: {backup.name}")
+    print("Undo with `agentdot rollback --apply`.")
+    return 0
+
+
+def cmd_status(args) -> int:
+    found = discover()
+    backup = latest_backup()
+    print(f"Agents found: {', '.join(sorted(found)) or 'none'}")
+    print(f"Config files: {sum(len(v) for v in found.values())}")
+    print(f"Latest backup: {backup.name if backup else 'none — run `agentdot backup`'}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="agentdot",
+        description="Backup, sync and rollback your AI agent configs across 7 coding agents.")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("scan", help="find agent configs on this machine")
+    p.add_argument("-v", "--verbose", action="store_true")
+    p.set_defaults(fn=cmd_scan)
+    p = sub.add_parser("backup", help="snapshot all agent configs")
+    p.add_argument("--include-secrets", action="store_true",
+                   help="also copy files that look like they contain secrets")
+    p.set_defaults(fn=cmd_backup)
+    p = sub.add_parser("sync", help="sync skills across agents (dry run by default)")
+    p.add_argument("--apply", action="store_true", help="actually write changes (backup first)")
+    p.set_defaults(fn=cmd_sync)
+    p = sub.add_parser("rollback", help="restore the latest backup (dry run by default)")
+    p.add_argument("--apply", action="store_true", help="actually restore files")
+    p.set_defaults(fn=cmd_rollback)
+    p = sub.add_parser("status", help="agents, files and latest backup")
+    p.set_defaults(fn=cmd_status)
+    args = parser.parse_args(argv)
+    return args.fn(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

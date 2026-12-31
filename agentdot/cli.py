@@ -322,6 +322,31 @@ def cmd_import(args) -> int:
     return 0
 
 
+MCP_FILES = {"cursor": ".cursor/mcp.json", "windsurf": ".codeium/windsurf/mcp_config.json",
+             "gemini": ".gemini/settings.json", "claude-code": ".claude/settings.json"}
+
+
+def cmd_mcp(args) -> int:
+    """List MCP servers per agent and flag drift."""
+    per_agent = {}
+    for agent, rel in MCP_FILES.items():
+        f = home() / rel
+        if not f.exists(): continue
+        try: data = json.loads(f.read_text(errors="ignore"))
+        except Exception: print(f"✗ {agent}: invalid JSON in {rel}"); continue
+        servers = data.get("mcpServers") or data.get("mcp_servers") or {}
+        per_agent[agent] = sorted(servers)
+        print(f"{agent:<12} {len(servers)} MCP server(s): {', '.join(sorted(servers)) or '—'}")
+    all_servers = set().union(*per_agent.values()) if per_agent else set()
+    for server in sorted(all_servers):
+        have = [a for a, ss in per_agent.items() if server in ss]
+        if len(have) < len(per_agent):
+            print(f"⚠ '{server}' missing in: {', '.join(a for a in per_agent if a not in have)}")
+    if not per_agent:
+        print("No MCP configs found."); return 1
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="agentdot",
@@ -350,6 +375,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("-o", "--output"); p.set_defaults(fn=cmd_export)
     p = sub.add_parser("import", help="restore an exported bundle (dry run by default)")
     p.add_argument("bundle"); p.add_argument("--apply", action="store_true"); p.set_defaults(fn=cmd_import)
+    p = sub.add_parser("mcp", help="list MCP servers per agent and flag drift")
+    p.set_defaults(fn=cmd_mcp)
     args = parser.parse_args(argv)
     return args.fn(args)
 

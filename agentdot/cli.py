@@ -368,6 +368,28 @@ def cmd_watch(args) -> int:
     return 0
 
 
+def cmd_git(args) -> int:
+    """Version your setup with git inside ~/.agentdot/store."""
+    import subprocess
+    store = store_dir() / "store"
+    store.mkdir(parents=True, exist_ok=True)
+    def git(*a): return subprocess.run(["git", "-C", str(store), *a], capture_output=True, text=True)
+    if not (store / ".git").exists():
+        git("init"); print(f"Initialized git store at {store}")
+    # copy current configs in (secrets skipped)
+    for agent, files in discover().items():
+        for f in files:
+            if has_secret(f): continue
+            dst = store / rel_to_home(f); dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(f, dst)
+    git("add", "-A")
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    r = git("commit", "-m", f"agentdot snapshot {stamp}")
+    print("Committed snapshot." if r.returncode == 0 else "No changes since last snapshot.")
+    print(f"History: git -C {store} log --oneline")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="agentdot",
@@ -400,6 +422,8 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(fn=cmd_mcp)
     p = sub.add_parser("watch", help="auto-backup whenever an agent config changes")
     p.add_argument("--interval", type=int, default=30); p.set_defaults(fn=cmd_watch)
+    p = sub.add_parser("git", help="commit a snapshot of your setup to a local git store")
+    p.set_defaults(fn=cmd_git)
     args = parser.parse_args(argv)
     return args.fn(args)
 

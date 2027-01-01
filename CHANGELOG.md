@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.0] — 2026-12-31
+### Added
+- `agentdot watch` — auto-backup the moment any agent config changes.
+
 ## [0.6.0] — 2026-12-31
 ### Added
 - `agentdot mcp` — MCP servers per agent with drift warnings (which agent is missing which server).

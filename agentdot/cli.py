@@ -347,6 +347,27 @@ def cmd_mcp(args) -> int:
     return 0
 
 
+def cmd_watch(args) -> int:
+    """Poll configs; auto-backup whenever something changes."""
+    import time
+    def fingerprint():
+        return {rel_to_home(f): file_hash(f) for files in discover().values() for f in files}
+    print(f"Watching agent configs every {args.interval}s. Ctrl+C to stop.")
+    last = fingerprint()
+    try:
+        while True:
+            time.sleep(args.interval)
+            now = fingerprint()
+            if now != last:
+                changed = [k for k in now if last.get(k) != now[k]]
+                dest = snapshot("watch")
+                print(f"Change detected ({', '.join(changed[:3])}) → backup {dest.name}")
+                last = now
+    except KeyboardInterrupt:
+        print("\nStopped.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="agentdot",
@@ -377,6 +398,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("bundle"); p.add_argument("--apply", action="store_true"); p.set_defaults(fn=cmd_import)
     p = sub.add_parser("mcp", help="list MCP servers per agent and flag drift")
     p.set_defaults(fn=cmd_mcp)
+    p = sub.add_parser("watch", help="auto-backup whenever an agent config changes")
+    p.add_argument("--interval", type=int, default=30); p.set_defaults(fn=cmd_watch)
     args = parser.parse_args(argv)
     return args.fn(args)
 

@@ -1,4 +1,4 @@
-# agentdot
+# agentdot — sync Claude Code, Codex & Cursor skills, MCP configs and settings
 
 **1 command backs up your skills, MCP configs and settings across 7 coding agents, syncs your skills between them — with diff preview and 3-second rollback.**
 
@@ -71,17 +71,38 @@ agentdot mcp             # MCP servers per agent + drift
 
 agentdot watch           # auto-backup on config change
 
-## Current limits (v0.1)
+## Current limits (v0.7)
 
 - MCP configs are backed up and secret-checked; translating them between agents (JSON ↔ TOML) is on the roadmap below.
 
 ## Roadmap
 
 - [ ] MCP server sync with per-agent format translation (JSON ↔ TOML)
-- [ ] Git-backed store: sync your setup across machines
-- [ ] `agentdot doctor` — find broken skills, dead MCP servers, conflicting permissions
-- [ ] Watch mode: auto-backup when a config changes
+- [ ] Git-backed store: sync your setup across machines (local git snapshots shipped in v0.8 branch, not released)
 
 Issues and PRs welcome — especially new agent paths and real-world config layouts.
+
+## FAQ
+
+**How do I sync skills between Claude Code and Codex?**
+Run `agentdot sync`. It shows a diff of every skill that differs between your agents, and only writes when you add `--apply`. A backup is taken first, so `agentdot rollback --apply` undoes it.
+
+**How do I back up my Claude Code / Cursor / Codex settings?**
+`agentdot backup` snapshots settings, skills, commands, hooks and MCP configs for 7 agents into `~/.agentdot/backups/`. Files that look like they contain API keys are flagged and skipped by default.
+
+**What happens if a skill update breaks my setup?**
+`agentdot rollback --apply` restores the last backup in seconds. Every sync and import takes a backup before writing, so there is always an undo.
+
+**Which AI coding agents are supported?**
+Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Windsurf and Copilot.
+
+**Is agentdot free? Does it send my configs anywhere?**
+Free and open source (MIT). No server, no account, no telemetry — everything stays on your machine.
+
+**How is this different from dotfiles managers like chezmoi or GNU Stow?**
+Those manage generic dotfiles. agentdot understands agent layouts: it finds each agent's skills/MCP/settings, diffs skills across agents, checks for secrets and drift (`agentdot doctor`, `agentdot mcp`), and rolls back safely.
+
+## Keywords
+AI agent config sync · Claude Code skills backup · Codex skills sync · Cursor MCP config backup · agent dotfiles · SKILL.md sync · MCP server drift check · local-first devtool
 
 MIT © virk404
